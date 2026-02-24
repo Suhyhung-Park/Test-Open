@@ -1,14 +1,1421 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hello World</title>
-  <link href='/style.css' rel='stylesheet'>
+  <title>ADuck - Ad your missing Context &amp; Knowledge</title>
+  <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body>
-  <h1>Hello, world!</h1>
-  <button onclick="console.log('hello');">Press me</button>
-  <script defer type="text/javascript" src="/main.js"></script>
+  <div id="root"></div>
+
+  <!-- Dependencies -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/prop-types@15/prop-types.min.js"></script>
+  <script crossorigin src="https://unpkg.com/recharts@2/umd/Recharts.js"></script>
+  <script crossorigin src="https://unpkg.com/papaparse@5/papaparse.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel" data-presets="react">
+    const { useState, useEffect, useMemo, useRef } = React;
+    const {
+      LineChart, Line, XAxis, YAxis,
+      Tooltip, CartesianGrid, ResponsiveContainer,
+    } = Recharts;
+
+    /* =========================================================
+       SVG Icon Components (replacing lucide-react)
+       ========================================================= */
+
+    function ChevronDown({ className }) {
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      );
+    }
+
+    function Upload({ className }) {
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      );
+    }
+
+    function Check({ className }) {
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      );
+    }
+
+    function ArrowUp({ className }) {
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m5 12 7-7 7 7" />
+          <path d="M12 19V5" />
+        </svg>
+      );
+    }
+
+    function ArrowDown({ className }) {
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m19 12-7 7-7-7" />
+          <path d="M12 5v14" />
+        </svg>
+      );
+    }
+
+    /* =========================================================
+       ChartSpec + TYPE Engine
+       ========================================================= */
+
+    const CANDIDATES = {
+      objective: ["목표", "Objective"],
+      timeMonth: ["월", "Month"],
+      timeWeek: ["주", "Week"],
+      timeDay: ["일", "Day"],
+
+      spend: ["지출 금액 (KRW)", "지출금액", "Amount Spent", "Spend"],
+      cpm: ["CPM(1,000회 노출당 비용)", "CPM"],
+      cpc: ["CPC(링크 클릭당 비용)", "CPC"],
+      ctr: ["CTR(링크 클릭률)", "CTR", "Link CTR"],
+
+      purchaseA: ["구매", "Purchases", "구매 수"],
+
+      cppA: ["구매당 비용", "Cost per Purchase", "CPP"],
+
+      linkClicks: [
+        "링크 클릭",
+        "Link Clicks",
+        "링크 클릭수",
+        "클릭(링크)",
+        "Clicks (Link)",
+      ],
+
+      roasA: ["구매 ROAS(광고 지출 대비 수익률)", "Purchase ROAS", "ROAS"],
+    };
+
+    const CHART_SPECS = [
+      {
+        id: "chart1", order: 1, enabledByDefault: true,
+        type: "TYPE_1_SINGLE_SUM",
+        metrics: [{ role: "C", candidates: [...CANDIDATES.spend], required: true }],
+        valueFormat: "currency",
+        title: { fromRoles: ["C"] },
+        allowLog: true,
+      },
+      {
+        id: "chart2", order: 2, enabledByDefault: true,
+        type: "TYPE_2_SINGLE_AVG",
+        metrics: [{ role: "C", candidates: [...CANDIDATES.cpm], required: true }],
+        valueFormat: "currency",
+        title: { fromRoles: ["C"] },
+        allowLog: true,
+      },
+      {
+        id: "chart3", order: 3, enabledByDefault: true,
+        type: "TYPE_2_SINGLE_AVG",
+        metrics: [{ role: "C", candidates: [...CANDIDATES.cpc], required: true }],
+        valueFormat: "currency",
+        title: { fromRoles: ["C"] },
+        allowLog: true,
+      },
+      {
+        id: "chart4", order: 4, enabledByDefault: true,
+        type: "TYPE_2_SINGLE_AVG",
+        metrics: [{ role: "C", candidates: [...CANDIDATES.ctr], required: true }],
+        valueFormat: "percent",
+        title: { fromRoles: ["C"] },
+        allowLog: true,
+      },
+      {
+        id: "chart5", order: 5, enabledByDefault: true,
+        type: "TYPE_1_SINGLE_SUM",
+        metrics: [{ role: "C", candidates: [...CANDIDATES.purchaseA], required: true }],
+        valueFormat: "number",
+        title: { fromRoles: ["C"] },
+        allowLog: true,
+      },
+      {
+        id: "chart6", order: 6, enabledByDefault: true,
+        type: "TYPE_2_SINGLE_AVG",
+        metrics: [{ role: "C", candidates: [...CANDIDATES.cppA], required: true }],
+        valueFormat: "currency",
+        title: { fromRoles: ["C"] },
+        allowLog: true,
+      },
+      {
+        id: "chart7", order: 7, enabledByDefault: true,
+        type: "TYPE_5_RATIO",
+        metrics: [
+          { role: "E", candidates: [...CANDIDATES.linkClicks], required: true },
+          { role: "F", candidates: [...CANDIDATES.purchaseA], required: true },
+        ],
+        valueFormat: "ratio",
+        title: { fromRoles: ["F", "E"], separator: " / " },
+        allowLog: true,
+      },
+      {
+        id: "chart8", order: 8, enabledByDefault: true,
+        type: "TYPE_2_SINGLE_AVG",
+        metrics: [{ role: "C", candidates: [...CANDIDATES.roasA], required: true }],
+        valueFormat: "ratio",
+        title: { fromRoles: ["C"] },
+        allowLog: true,
+      },
+    ];
+
+    const PALETTE = [
+      "#2563EB", "#DB2777", "#16A34A", "#D97706",
+      "#9333EA", "#0891B2", "#DC2626",
+    ];
+
+    /* =========================================================
+       Utility Functions
+       ========================================================= */
+
+    function lower(s) {
+      return s.toLowerCase();
+    }
+
+    function findFirstHeader(headers, candidates) {
+      const map = new Map(headers.map((h) => [lower(h), h]));
+      for (const c of candidates) {
+        const hit = map.get(lower(c));
+        if (hit) return hit;
+      }
+      return undefined;
+    }
+
+    function chooseTimeColumn(headers) {
+      return (
+        findFirstHeader(headers, [...CANDIDATES.timeMonth]) ??
+        findFirstHeader(headers, [...CANDIDATES.timeWeek]) ??
+        findFirstHeader(headers, [...CANDIDATES.timeDay]) ??
+        undefined
+      );
+    }
+
+    function pad2(n) {
+      return String(n).padStart(2, "0");
+    }
+
+    function formatYMD(d) {
+      const y = d.getFullYear();
+      const m = pad2(d.getMonth() + 1);
+      const day = pad2(d.getDate());
+      return `${y}/${m}/${day}`;
+    }
+
+    function tryParseDateString(s) {
+      const t = s.trim();
+      const m1 = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+      if (m1) {
+        const y = Number(m1[1]);
+        const mo = Number(m1[2]);
+        const da = Number(m1[3]);
+        const d = new Date(y, mo - 1, da);
+        if (!isNaN(d.getTime())) return d;
+      }
+      const m2 = t.match(/^(\d{4})[-/.](\d{1,2})$/);
+      if (m2) {
+        const y = Number(m2[1]);
+        const mo = Number(m2[2]);
+        const d = new Date(y, mo - 1, 1);
+        if (!isNaN(d.getTime())) return d;
+      }
+      const m3 = t.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+      if (m3) {
+        const y = Number(m3[1]);
+        const mo = Number(m3[2]);
+        const da = Number(m3[3]);
+        const d = new Date(y, mo - 1, da);
+        if (!isNaN(d.getTime())) return d;
+      }
+      return null;
+    }
+
+    function parsePeriodCell(cell) {
+      if (cell === null || cell === undefined) return null;
+      const raw = String(cell).trim();
+      if (!raw) return null;
+
+      const range = raw.match(
+        /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})\s*[-~–]\s*(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})$/
+      );
+      if (range) {
+        const start = tryParseDateString(range[1]);
+        if (start) return { date: start, label: formatYMD(start) };
+      }
+
+      const d = tryParseDateString(raw);
+      if (d) return { date: d, label: formatYMD(d) };
+
+      return null;
+    }
+
+    function isMissing(v) {
+      if (v === null || v === undefined) return true;
+      const s = String(v).trim();
+      if (s === "" || s === "-") return true;
+      if (s.toLowerCase() === "nan" || s.toLowerCase() === "null" || s.toLowerCase() === "undefined")
+        return true;
+      if (s.toLowerCase() === "infinity" || s.toLowerCase() === "+infinity") return true;
+      return false;
+    }
+
+    function toNumberSafe(v) {
+      if (isMissing(v)) return 0;
+      const s = String(v).replaceAll(",", "").trim();
+      const n = Number(s);
+      if (!isFinite(n) || isNaN(n)) return 0;
+      return n;
+    }
+
+    function toRenderSafeForLog(v, enabled) {
+      if (!enabled) return v;
+      return v <= 0 ? 0.1 : v;
+    }
+
+    function cutoffTwoYears(maxDate) {
+      return new Date(maxDate.getFullYear() - 2, maxDate.getMonth(), maxDate.getDate());
+    }
+
+    function makeEvenTicks(labels, maxTicks) {
+      const n = labels.length;
+      if (n <= maxTicks) return labels.slice();
+      const ticks = [];
+      const last = n - 1;
+      ticks.push(labels[0]);
+      const remaining = maxTicks - 2;
+      const step = last / (remaining + 1);
+      for (let i = 1; i <= remaining; i++) {
+        const idx = Math.round(i * step);
+        const safeIdx = Math.min(last - 1, Math.max(1, idx));
+        ticks.push(labels[safeIdx]);
+      }
+      ticks.push(labels[last]);
+      return Array.from(new Set(ticks));
+    }
+
+    function normalizeObjective(lang, raw) {
+      const s = raw === null || raw === undefined ? "" : String(raw).trim();
+      const code = s.toUpperCase();
+
+      const map = {
+        OUTCOME_SALES: "sales",
+        CONVERSIONS: "sales",
+        PRODUCT_CATALOG_SALES: "sales",
+        APP_INSTALLS: "app",
+        OUTCOME_LEADS: "leads",
+        OUTCOME_ENGAGEMENT: "engagement",
+        VIDEO_VIEWS: "engagement",
+        MESSAGES: "engagement",
+        OUTCOME_TRAFFIC: "traffic",
+        LINK_CLICKS: "traffic",
+        OUTCOME_AWARENESS: "awareness",
+        REACH: "awareness",
+        BRAND_AWARENESS: "awareness",
+      };
+
+      const key = map[code] ?? (s || "unknown");
+
+      const labels = {
+        sales: { en: "Sales", ko: "판매" },
+        app: { en: "App Promotion", ko: "앱 홍보" },
+        leads: { en: "Leads", ko: "잠재 고객" },
+        engagement: { en: "Engagement", ko: "참여" },
+        traffic: { en: "Traffic", ko: "트래픽" },
+        awareness: { en: "Awareness", ko: "인지도" },
+      };
+
+      const label = labels[key]?.[lang] ?? (s || "Unknown");
+      return { key, label };
+    }
+
+    function seriesKey(objKey, role) {
+      return `${objKey}__${role}`;
+    }
+    function logKey(rawKey) {
+      return `${rawKey}__log`;
+    }
+
+    /* =========================================================
+       buildChartData — Core Data Pipeline
+       ========================================================= */
+
+    function buildChartData(lang, spec, rows, headers) {
+      const objectiveCol = findFirstHeader(headers, [...CANDIDATES.objective]);
+      const timeCol = chooseTimeColumn(headers);
+
+      const metrics = {};
+      for (const m of spec.metrics) {
+        const hit = findFirstHeader(headers, m.candidates);
+        if (hit) metrics[m.role] = hit;
+      }
+
+      const matched = { objectiveCol, timeCol, metrics };
+
+      const requiredMissing =
+        !objectiveCol ||
+        !timeCol ||
+        spec.metrics.some((m) => m.required && !metrics[m.role]);
+
+      const sep = spec.title.separator ?? " / ";
+      const titleParts = [];
+      for (const role of spec.title.fromRoles) {
+        const col = metrics[role];
+        if (col) titleParts.push(col);
+      }
+      const title = titleParts.join(sep);
+
+      if (requiredMissing) {
+        return {
+          title,
+          objectives: [],
+          dataTrimmed: [],
+          dataFull: [],
+          timeline: { totalPoints: 0, shownPoints: 0, isTrimmed: false, canExpand: false },
+          matched,
+          missingRequiredMetric: true,
+          parseWarning: !objectiveCol || !timeCol ? "missing_required_cols" : undefined,
+        };
+      }
+
+      const norm = [];
+      let invalidPeriodCount = 0;
+
+      for (const r of rows) {
+        const p = parsePeriodCell(r[timeCol]);
+        if (!p) {
+          invalidPeriodCount++;
+          continue;
+        }
+
+        const obj = normalizeObjective(lang, r[objectiveCol]);
+        const values = {};
+
+        for (const ms of spec.metrics) {
+          const col = metrics[ms.role];
+          if (!col) continue;
+          const raw = r[col];
+          const valid = !isMissing(raw);
+          const num = toNumberSafe(raw);
+          values[ms.role] = { raw, num, valid };
+        }
+
+        norm.push({
+          objKey: obj.key,
+          objLabel: obj.label,
+          date: p.date,
+          label: p.label,
+          values,
+        });
+      }
+
+      const parseWarning =
+        invalidPeriodCount > 0
+          ? `ignored_${invalidPeriodCount}_rows_due_to_unparseable_period`
+          : undefined;
+
+      const groups = new Map();
+      const labelToDateMs = new Map();
+      const objectivesMap = new Map();
+
+      for (const n of norm) {
+        labelToDateMs.set(n.label, n.date.getTime());
+        if (!objectivesMap.has(n.objKey)) objectivesMap.set(n.objKey, { label: n.objLabel });
+
+        const gk = `${n.objKey}||${n.label}`;
+        if (!groups.has(gk)) groups.set(gk, {});
+        const g = groups.get(gk);
+
+        const ensureAgg = (role) => {
+          if (!g[role]) g[role] = { sum: 0, count: 0 };
+          return g[role];
+        };
+
+        if (spec.type === "TYPE_5_RATIO") {
+          const e = n.values["E"];
+          const f = n.values["F"];
+          if (e) {
+            const a = ensureAgg("E");
+            a.sum += e.num;
+            a.count += e.valid ? 1 : 0;
+          }
+          if (f) {
+            const a = ensureAgg("F");
+            a.sum += f.num;
+            a.count += f.valid ? 1 : 0;
+          }
+        } else {
+          const c = n.values["C"];
+          if (c) {
+            const a = ensureAgg("C");
+            a.sum += c.num;
+            a.count += c.valid ? 1 : 0;
+          }
+        }
+      }
+
+      const allLabels = Array.from(labelToDateMs.keys()).sort((a, b) => {
+        const da = labelToDateMs.get(a) ?? 0;
+        const db = labelToDateMs.get(b) ?? 0;
+        return da - db;
+      });
+
+      const objKeys = Array.from(objectivesMap.keys()).sort((a, b) => a.localeCompare(b));
+      const objectives = objKeys.map((k, i) => ({
+        key: k,
+        label: objectivesMap.get(k).label,
+        color: PALETTE[i % PALETTE.length],
+      }));
+
+      function computeValue(g, type, role) {
+        if (!g) return 0;
+        const agg = g[role];
+        if (!agg) return 0;
+        if (type === "TYPE_1_SINGLE_SUM") return agg.sum;
+        if (type === "TYPE_2_SINGLE_AVG") return agg.count > 0 ? agg.sum / agg.count : 0;
+        return 0;
+      }
+
+      const dataFull = allLabels.map((lbl) => {
+        const row = { x: lbl, _dateMs: labelToDateMs.get(lbl) };
+        for (const o of objectives) {
+          const g = groups.get(`${o.key}||${lbl}`);
+          if (spec.type === "TYPE_5_RATIO") {
+            const e = g?.E?.sum ?? 0;
+            const f = g?.F?.sum ?? 0;
+            const ratio = f / Math.max(e, 1);
+            const rk = seriesKey(o.key, "F");
+            row[rk] = ratio;
+            row[logKey(rk)] = toRenderSafeForLog(ratio, true);
+          } else {
+            for (const ms of spec.metrics) {
+              if (ms.role !== "C") continue;
+              const v = computeValue(g, spec.type, ms.role);
+              const rk = seriesKey(o.key, ms.role);
+              row[rk] = v;
+              row[logKey(rk)] = toRenderSafeForLog(v, true);
+            }
+          }
+        }
+        return row;
+      });
+
+      const allDateMs = allLabels
+        .map((l) => labelToDateMs.get(l))
+        .filter((x) => typeof x === "number");
+      const hasDates = allDateMs.length > 0;
+      const maxMs = hasDates ? Math.max(...allDateMs) : 0;
+      const maxDate = hasDates ? new Date(maxMs) : null;
+
+      let dataTrimmed = dataFull;
+      let isTrimmed = false;
+      let canExpand = false;
+
+      if (maxDate) {
+        const cut = cutoffTwoYears(maxDate).getTime();
+        const trimmed = dataFull.filter((r) => (r._dateMs ?? 0) >= cut);
+        if (trimmed.length < dataFull.length) {
+          isTrimmed = true;
+          canExpand = true;
+          dataTrimmed = trimmed.length > 0 ? trimmed : dataFull.slice(-Math.min(12, dataFull.length));
+        } else {
+          dataTrimmed = dataFull;
+        }
+      }
+
+      const timeline = {
+        totalPoints: dataFull.length,
+        shownPoints: dataTrimmed.length,
+        isTrimmed,
+        canExpand,
+      };
+
+      return {
+        title,
+        objectives,
+        dataTrimmed,
+        dataFull,
+        timeline,
+        matched,
+        missingRequiredMetric: false,
+        parseWarning,
+      };
+    }
+
+    /* =========================================================
+       UI Helpers
+       ========================================================= */
+
+    function useLocalStorageState(key, initial) {
+      const [value, setValue] = useState(() => {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw === null) return initial;
+          return JSON.parse(raw);
+        } catch {
+          return initial;
+        }
+      });
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch {
+          // ignore
+        }
+      }, [key, value]);
+
+      return [value, setValue];
+    }
+
+    function cn(...xs) {
+      return xs.filter(Boolean).join(" ");
+    }
+
+    function formatValue(v, fmt) {
+      if (!isFinite(v) || isNaN(v)) v = 0;
+
+      if (fmt === "currency") {
+        const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+        return `₩${nf.format(v)}`;
+      }
+      if (fmt === "number") {
+        const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+        return nf.format(v);
+      }
+      if (fmt === "ratio") {
+        const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+        return nf.format(v);
+      }
+      const asPct = v <= 1 ? v * 100 : v;
+      const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+      return `${nf.format(asPct)}%`;
+    }
+
+    function t(lang) {
+      return {
+        appTitle: "ADuck",
+        appSubtitle: "Ad your missing Context & Knowledge",
+        upload: lang === "en" ? "+ Upload CSV" : "+ CSV 업로드",
+        requiredMissing:
+          lang === "en"
+            ? "Required columns (Objective, Period) were not found."
+            : "필수 데이터 컬럼(목표, 기간)을 찾을 수 없습니다.",
+        missingMetric:
+          lang === "en" ? "This metric column is missing." : "해당 지표 컬럼이 없습니다",
+        objectivesLabel: lang === "en" ? "Objectives" : "목표",
+        selectObjectives: lang === "en" ? "Select objectives" : "목표 선택",
+        periodAutoBadge: lang === "en" ? "Period: Auto" : "기간: 자동",
+        logOn: lang === "en" ? "Enable log scale" : "로그 스케일 켜기",
+        logOff: lang === "en" ? "Disable log scale" : "로그 스케일 끄기",
+        logHelp:
+          lang === "en"
+            ? "Log scale is only available for values greater than 0."
+            : "로그 스케일은 0보다 큰 값에서만 사용 가능합니다.",
+        periodTooltip: lang === "en" ? "Period" : "기간",
+        chartsControlTitle: lang === "en" ? "Charts" : "차트",
+        showHide: lang === "en" ? "Show/Hide" : "표시/숨김",
+        reorder: lang === "en" ? "Reorder" : "순서",
+        snsTitle: lang === "en" ? "Business & SNS Trend Analysis" : "비즈니스 및 SNS 동향 분석",
+        snsKeyword: lang === "en" ? "Industry keyword" : "산업군 키워드",
+        snsPeriod: lang === "en" ? "Analysis period" : "분석 기간",
+        snsButton: lang === "en" ? "Analyze" : "분석하기",
+        snsLoading: lang === "en" ? "Analyzing..." : "분석 중...",
+        trimmedNote:
+          lang === "ko"
+            ? "사용자의 가독성을 위해 최근 날짜 기준 최대 2년치만 기본 표기됩니다. 단, 그 이상의 날짜를 확인 원하신다면, 아래의 버튼을 눌러주세요."
+            : "For readability, only the most recent 2 years are shown by default. Click the button below to view older data.",
+        expand: lang === "en" ? "Expand" : "확장",
+        collapse: lang === "en" ? "Collapse" : "접기",
+      };
+    }
+
+    /* =========================================================
+       Mock Data
+       ========================================================= */
+
+    function makeMockRows() {
+      const rows = [];
+      const objectives = [
+        "OUTCOME_SALES",
+        "OUTCOME_TRAFFIC",
+        "OUTCOME_AWARENESS",
+        "OUTCOME_ENGAGEMENT",
+      ];
+      const start = new Date();
+      start.setMonth(start.getMonth() - 35);
+      start.setDate(1);
+
+      for (let i = 0; i < 36; i++) {
+        const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+        const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+        const range = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} - ${end.getFullYear()}-${pad2(
+          end.getMonth() + 1
+        )}-${pad2(end.getDate())}`;
+
+        for (const obj of objectives) {
+          const base = 1000 + (i * 37) % 400;
+          const spend = base * (obj.includes("SALES") ? 2.3 : 1.1);
+          const cpm = 4000 + (i * 11) % 700;
+          const cpc = 300 + (i * 7) % 120;
+          const ctr = ((i % 10) + 5) / 100;
+          const purchases = obj.includes("SALES") ? (i % 8) + 10 : (i % 3) + 1;
+          const cpp = spend / Math.max(purchases, 1);
+          const linkClicks = obj.includes("TRAFFIC") ? (i % 50) + 120 : (i % 40) + 40;
+          const roas = obj.includes("SALES") ? 3.2 + (i % 7) * 0.2 : 1.1 + (i % 5) * 0.1;
+
+          rows.push({
+            "목표": obj,
+            "월": range,
+            "지출 금액 (KRW)": Math.round(spend),
+            "CPM(1,000회 노출당 비용)": Math.round(cpm),
+            "CPC(링크 클릭당 비용)": Math.round(cpc),
+            "CTR(링크 클릭률)": Number(ctr.toFixed(4)),
+            "구매": purchases,
+            "구매당 비용": Math.round(cpp),
+            "링크 클릭": linkClicks,
+            "구매 ROAS(광고 지출 대비 수익률)": Number(roas.toFixed(3)),
+          });
+        }
+      }
+      return rows;
+    }
+
+    function getHeadersFromRows(rows) {
+      const set = new Set();
+      for (const r of rows) Object.keys(r).forEach((k) => set.add(k));
+      return Array.from(set);
+    }
+
+    /* =========================================================
+       renderLines
+       ========================================================= */
+
+    function renderLines(spec, visibleObjectives, built, logEnabled) {
+      const lines = [];
+
+      for (const o of visibleObjectives) {
+        if (spec.type === "TYPE_5_RATIO") {
+          const rk = seriesKey(o.key, "F");
+          const dk = logEnabled ? logKey(rk) : rk;
+          lines.push(
+            <Line
+              key={`${o.key}-ratio`}
+              type="monotone"
+              dataKey={dk}
+              stroke={o.color}
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+              connectNulls
+            />
+          );
+        } else {
+          for (const ms of spec.metrics) {
+            if (ms.role !== "C") continue;
+            if (!built.matched.metrics[ms.role]) continue;
+
+            const rk = seriesKey(o.key, ms.role);
+            const dk = logEnabled ? logKey(rk) : rk;
+
+            lines.push(
+              <Line
+                key={`${o.key}-${ms.role}`}
+                type="monotone"
+                dataKey={dk}
+                stroke={o.color}
+                strokeWidth={2}
+                dot={false}
+                isAnimationActive={false}
+                connectNulls
+              />
+            );
+          }
+        }
+      }
+
+      return lines;
+    }
+
+    /* =========================================================
+       ObjectiveSelector
+       ========================================================= */
+
+    function ObjectiveSelector(props) {
+      const { label, objectives, selected, onChange, disabled } = props;
+      const [open, setOpen] = useState(false);
+      const ref = useRef(null);
+
+      useEffect(() => {
+        function onDown(e) {
+          if (!open) return;
+          const t = e.target;
+          if (ref.current && !ref.current.contains(t)) setOpen(false);
+        }
+        function onKey(e) {
+          if (e.key === "Escape") setOpen(false);
+        }
+        window.addEventListener("mousedown", onDown);
+        window.addEventListener("keydown", onKey);
+        return () => {
+          window.removeEventListener("mousedown", onDown);
+          window.removeEventListener("keydown", onKey);
+        };
+      }, [open]);
+
+      const allSelected = objectives.length > 0 && selected.size === objectives.length;
+
+      return (
+        <div className="relative" ref={ref}>
+          <button
+            className="inline-flex items-center gap-2 rounded-md border bg-white px-3 py-1.5 text-xs hover:bg-slate-50 disabled:opacity-50"
+            onClick={() => setOpen((v) => !v)}
+            disabled={disabled}
+          >
+            <span>{label}</span>
+            <ChevronDown className="h-4 w-4" />
+          </button>
+
+          {open && (
+            <div className="absolute left-0 z-40 mt-2 w-64 rounded-md border bg-white p-2 shadow">
+              <div className="mb-2 flex items-center justify-between">
+                <button
+                  className="rounded-md border px-2 py-1 text-[11px] hover:bg-slate-50"
+                  onClick={() => {
+                    if (allSelected) onChange(new Set());
+                    else onChange(new Set(objectives.map((o) => o.key)));
+                  }}
+                >
+                  {allSelected ? "Clear" : "All"}
+                </button>
+                <button
+                  className="rounded-md border px-2 py-1 text-[11px] hover:bg-slate-50"
+                  onClick={() => setOpen(false)}
+                >
+                  Close
+                </button>
+              </div>
+
+              <div className="max-h-56 overflow-auto">
+                {objectives.map((o) => {
+                  const checked = selected.has(o.key);
+                  return (
+                    <label
+                      key={o.key}
+                      className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-slate-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          const next = new Set(selected);
+                          if (e.target.checked) next.add(o.key);
+                          else next.delete(o.key);
+                          onChange(next);
+                        }}
+                      />
+                      <span
+                        className="inline-block h-2.5 w-2.5 rounded-full"
+                        style={{ background: o.color }}
+                      />
+                      <span className="truncate">{o.label}</span>
+                    </label>
+                  );
+                })}
+                {objectives.length === 0 && (
+                  <div className="px-2 py-2 text-xs text-slate-500">—</div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================
+       ChartCard
+       ========================================================= */
+
+    function ChartCard(props) {
+      const {
+        lang, spec, rows, headers,
+        expanded, onToggleExpanded,
+        logEnabled, onToggleLog,
+        selectedObjectives, onChangeObjectives,
+      } = props;
+
+      const L = t(lang);
+
+      const built = useMemo(
+        () => buildChartData(lang, spec, rows, headers),
+        [lang, spec, rows, headers]
+      );
+
+      const objectives = built.objectives;
+
+      useEffect(() => {
+        if (!selectedObjectives && objectives.length) {
+          onChangeObjectives(new Set(objectives.map((o) => o.key)));
+        }
+      }, [objectives.length]);
+
+      const data = expanded ? built.dataFull : built.dataTrimmed;
+
+      const selected = selectedObjectives ?? new Set();
+      const visibleObjectives = objectives.filter((o) => selected.has(o.key));
+
+      const [logHelpVisible, setLogHelpVisible] = useState(false);
+
+      useEffect(() => {
+        if (!logEnabled) {
+          setLogHelpVisible(false);
+          return;
+        }
+
+        let hasPositive = false;
+        for (const row of data) {
+          for (const o of visibleObjectives) {
+            if (spec.type === "TYPE_5_RATIO") {
+              const rk = seriesKey(o.key, "F");
+              const v = Number(row[rk] ?? 0);
+              if (v > 0) hasPositive = true;
+            } else {
+              for (const ms of spec.metrics) {
+                if (ms.role !== "C") continue;
+                const rk = seriesKey(o.key, ms.role);
+                const v = Number(row[rk] ?? 0);
+                if (v > 0) hasPositive = true;
+              }
+            }
+          }
+          if (hasPositive) break;
+        }
+
+        if (!hasPositive) {
+          setLogHelpVisible(true);
+          onToggleLog();
+        } else {
+          setLogHelpVisible(false);
+        }
+      }, [logEnabled, data, visibleObjectives.map((x) => x.key).join("|")]);
+
+      const xLabels = data.map((r) => String(r.x));
+      const ticks = makeEvenTicks(xLabels, 12);
+
+      const baseWidth = 900;
+      const defaultCount = built.dataTrimmed.length;
+      const fullCount = built.dataFull.length;
+      const pxPerPoint = defaultCount > 1 ? baseWidth / (defaultCount - 1) : baseWidth;
+      const expandedWidth = Math.max(baseWidth, Math.ceil(pxPerPoint * Math.max(fullCount - 1, 1)));
+
+      const titleText = built.title;
+
+      const TooltipContent = ({ active, label, payload }) => {
+        if (!active || !payload || payload.length === 0) return null;
+        const row = payload[0]?.payload;
+        if (!row) return null;
+
+        const lines = [];
+
+        for (const o of visibleObjectives) {
+          if (spec.type === "TYPE_5_RATIO") {
+            const rk = seriesKey(o.key, "F");
+            const v = Number(row[rk] ?? 0);
+            lines.push({ name: `${o.label} · ${titleText || "Ratio"}`, value: v, fmt: spec.valueFormat });
+          } else {
+            for (const ms of spec.metrics) {
+              if (ms.role !== "C") continue;
+              const rk = seriesKey(o.key, ms.role);
+              const v = Number(row[rk] ?? 0);
+              const headerName = built.matched.metrics[ms.role] ?? ms.role;
+              lines.push({
+                name: `${o.label} · ${headerName}`,
+                value: v,
+                fmt: spec.valueFormat,
+              });
+            }
+          }
+        }
+
+        return (
+          <div className="rounded-md border bg-white p-3 text-xs shadow">
+            <div className="mb-2 font-semibold">
+              {L.periodTooltip}: {String(label)}
+            </div>
+            <div className="grid gap-1">
+              {lines.map((it, i) => (
+                <div key={i} className="flex items-center justify-between gap-3">
+                  <div className="max-w-[220px] truncate text-slate-700">{it.name}</div>
+                  <div className="font-mono text-slate-900">{formatValue(it.value, it.fmt)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      };
+
+      const showMissing = built.missingRequiredMetric;
+
+      const yTickFormatter = (v) => {
+        const n = Number(v);
+        if (spec.valueFormat === "currency") return `₩${Math.round(n).toLocaleString()}`;
+        if (spec.valueFormat === "percent") return `${(n <= 1 ? n * 100 : n).toFixed(0)}%`;
+        return n.toLocaleString();
+      };
+
+      return (
+        <div className="rounded-lg border bg-white p-4">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold">
+                {titleText || <span className="text-transparent">.</span>}
+              </div>
+            </div>
+          </div>
+
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="rounded-md border bg-slate-50 px-2 py-1 text-xs text-slate-700">
+              {L.periodAutoBadge}
+            </span>
+
+            <ObjectiveSelector
+              lang={lang}
+              label={L.selectObjectives}
+              objectives={objectives}
+              selected={selected}
+              onChange={onChangeObjectives}
+              disabled={objectives.length === 0}
+            />
+
+            {spec.allowLog && (
+              <button
+                className={cn(
+                  "rounded-md border px-3 py-1.5 text-xs",
+                  logEnabled ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-900 hover:bg-slate-50"
+                )}
+                onClick={onToggleLog}
+                disabled={showMissing || data.length === 0}
+              >
+                {logEnabled ? L.logOff : L.logOn}
+              </button>
+            )}
+
+            {logHelpVisible && (
+              <span className="text-xs text-amber-700">{L.logHelp}</span>
+            )}
+          </div>
+
+          {showMissing ? (
+            <div className="rounded-md border bg-slate-50 p-3 text-sm text-slate-700">
+              {t(lang).missingMetric}
+            </div>
+          ) : (
+            <>
+              <div className="h-[280px]">
+                {!expanded ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis
+                        dataKey="x"
+                        ticks={ticks}
+                        interval={0}
+                        tick={{ fontSize: 11 }}
+                        minTickGap={10}
+                      />
+                      <YAxis
+                        scale={logEnabled ? "log" : "linear"}
+                        domain={logEnabled ? [0.1, "auto"] : ["auto", "auto"]}
+                        tick={{ fontSize: 11 }}
+                        tickFormatter={yTickFormatter}
+                      />
+                      <Tooltip content={<TooltipContent />} />
+                      {renderLines(spec, visibleObjectives, built, logEnabled)}
+                    </LineChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full overflow-x-auto">
+                    <div style={{ width: expandedWidth, height: "100%" }}>
+                      <LineChart width={expandedWidth} height={280} data={data} margin={{ top: 10, right: 16, left: 0, bottom: 10 }}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis
+                          dataKey="x"
+                          ticks={ticks}
+                          interval={0}
+                          tick={{ fontSize: 11 }}
+                          minTickGap={10}
+                        />
+                        <YAxis
+                          scale={logEnabled ? "log" : "linear"}
+                          domain={logEnabled ? [0.1, "auto"] : ["auto", "auto"]}
+                          tick={{ fontSize: 11 }}
+                          tickFormatter={yTickFormatter}
+                        />
+                        <Tooltip content={<TooltipContent />} />
+                        {renderLines(spec, visibleObjectives, built, logEnabled)}
+                      </LineChart>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-3">
+                <div className="mb-2 text-xs text-slate-600">{L.objectivesLabel}</div>
+                <div className="flex flex-wrap gap-2">
+                  {visibleObjectives.map((o) => (
+                    <div
+                      key={o.key}
+                      className="inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1 text-xs"
+                      title={o.label}
+                    >
+                      <span
+                        className="inline-block h-2.5 w-2.5 rounded-full"
+                        style={{ background: o.color }}
+                      />
+                      <span className="max-w-[180px] truncate">{o.label}</span>
+                    </div>
+                  ))}
+                  {visibleObjectives.length === 0 && (
+                    <div className="text-xs text-slate-500">—</div>
+                  )}
+                </div>
+              </div>
+
+              {built.timeline.isTrimmed && built.timeline.canExpand && (
+                <div className="mt-3">
+                  {!expanded && (
+                    <>
+                      <div className="text-xs text-slate-500">{L.trimmedNote}</div>
+                      <button
+                        className="mt-2 rounded-md border bg-white px-3 py-1.5 text-xs hover:bg-slate-50"
+                        onClick={onToggleExpanded}
+                      >
+                        {L.expand}
+                      </button>
+                    </>
+                  )}
+                  {expanded && (
+                    <button
+                      className="rounded-md border bg-white px-3 py-1.5 text-xs hover:bg-slate-50"
+                      onClick={onToggleExpanded}
+                    >
+                      {L.collapse}
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          {built.parseWarning && (
+            <div className="mt-3 text-[11px] text-slate-400">
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* =========================================================
+       App
+       ========================================================= */
+
+    function App() {
+      const [lang, setLang] = useLocalStorageState("ui_language", "en");
+
+      const [rows, setRows] = useState(() => makeMockRows());
+      const [headers, setHeaders] = useState(() => getHeadersFromRows(makeMockRows()));
+
+      const initialOrder = CHART_SPECS.slice().sort((a, b) => a.order - b.order).map((c) => c.id);
+      const [chartOrder, setChartOrder] = useState(initialOrder);
+      const [chartEnabled, setChartEnabled] = useState(() => {
+        const init = {};
+        for (const c of CHART_SPECS) init[c.id] = c.enabledByDefault;
+        return init;
+      });
+
+      const [expandedByChart, setExpandedByChart] = useState({});
+      const [logByChart, setLogByChart] = useState({});
+      const [selectedObjectivesByChart, setSelectedObjectivesByChart] = useState({});
+
+      const [langMenuOpen, setLangMenuOpen] = useState(false);
+      const langMenuRef = useRef(null);
+
+      useEffect(() => {
+        function onDown(e) {
+          if (!langMenuOpen) return;
+          const t = e.target;
+          if (langMenuRef.current && !langMenuRef.current.contains(t)) setLangMenuOpen(false);
+        }
+        function onKey(e) {
+          if (e.key === "Escape") setLangMenuOpen(false);
+        }
+        window.addEventListener("mousedown", onDown);
+        window.addEventListener("keydown", onKey);
+        return () => {
+          window.removeEventListener("mousedown", onDown);
+          window.removeEventListener("keydown", onKey);
+        };
+      }, [langMenuOpen]);
+
+      const L = t(lang);
+
+      const topWarning = useMemo(() => {
+        const obj = findFirstHeader(headers, [...CANDIDATES.objective]);
+        const time = chooseTimeColumn(headers);
+        if (!obj || !time) return L.requiredMissing;
+        return null;
+      }, [headers, L.requiredMissing]);
+
+      const onUpload = (file) => {
+        Papa.parse(file, {
+          header: true,
+          skipEmptyLines: true,
+          complete: (res) => {
+            const data = (res.data ?? []).filter((r) => r && Object.keys(r).length > 0);
+            const fields = (res.meta.fields ?? []);
+            setRows(data);
+            setHeaders(fields.length ? fields : getHeadersFromRows(data));
+
+            setExpandedByChart({});
+            setLogByChart({});
+            setSelectedObjectivesByChart({});
+          },
+        });
+      };
+
+      const chartSpecsById = useMemo(() => {
+        const m = new Map();
+        for (const c of CHART_SPECS) m.set(c.id, c);
+        return m;
+      }, []);
+
+      return (
+        <div className="min-h-screen bg-slate-50 text-slate-900">
+          {/* Header */}
+          <div className="border-b bg-white">
+            <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+              <div className="flex flex-col">
+                <div className="text-2xl font-bold leading-tight">{L.appTitle}</div>
+                <div className="text-sm text-slate-500">{L.appSubtitle}</div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative" ref={langMenuRef}>
+                  <button
+                    className="inline-flex items-center gap-2 rounded-md border bg-white px-3 py-2 text-sm hover:bg-slate-50"
+                    onClick={() => setLangMenuOpen((v) => !v)}
+                    aria-haspopup="menu"
+                    aria-expanded={langMenuOpen}
+                  >
+                    <span>언어(Language)</span>
+                    <ChevronDown className="h-4 w-4" />
+                  </button>
+
+                  {langMenuOpen && (
+                    <div
+                      className="absolute right-0 z-50 mt-2 w-40 overflow-hidden rounded-md border bg-white shadow"
+                      role="menu"
+                    >
+                      <button
+                        className={cn(
+                          "flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-slate-50",
+                          lang === "ko" && "bg-slate-100"
+                        )}
+                        onClick={() => {
+                          setLang("ko");
+                          setLangMenuOpen(false);
+                        }}
+                        role="menuitem"
+                      >
+                        <span>한국어</span>
+                        {lang === "ko" && <Check className="h-4 w-4" />}
+                      </button>
+                      <button
+                        className={cn(
+                          "flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-slate-50",
+                          lang === "en" && "bg-slate-100"
+                        )}
+                        onClick={() => {
+                          setLang("en");
+                          setLangMenuOpen(false);
+                        }}
+                        role="menuitem"
+                      >
+                        <span>영어</span>
+                        {lang === "en" && <Check className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800">
+                  <Upload className="h-4 w-4" />
+                  <span>{L.upload}</span>
+                  <input
+                    type="file"
+                    accept=".csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) onUpload(f);
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Global Chart Controls */}
+          <div className="mx-auto max-w-6xl px-4 py-4">
+            <div className="rounded-lg border bg-white p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="text-sm font-semibold">{L.chartsControlTitle}</div>
+                <div className="text-xs text-slate-500">{L.showHide} / {L.reorder}</div>
+              </div>
+
+              <div className="grid gap-2 md:grid-cols-2">
+                {chartOrder.map((id, idx) => {
+                  const spec = chartSpecsById.get(id);
+                  const enabled = !!chartEnabled[id];
+
+                  return (
+                    <div key={id} className="flex items-center justify-between rounded-md border px-3 py-2">
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={enabled}
+                          onChange={(e) => setChartEnabled((prev) => ({ ...prev, [id]: e.target.checked }))}
+                        />
+                        <span className="text-sm">Chart {spec.order}</span>
+                      </label>
+
+                      <div className="flex gap-1">
+                        <button
+                          className="rounded-md border p-1 hover:bg-slate-50 disabled:opacity-40"
+                          disabled={idx === 0}
+                          onClick={() => {
+                            setChartOrder((prev) => {
+                              const copy = prev.slice();
+                              [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                              return copy;
+                            });
+                          }}
+                          aria-label="Move up"
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                        </button>
+                        <button
+                          className="rounded-md border p-1 hover:bg-slate-50 disabled:opacity-40"
+                          disabled={idx === chartOrder.length - 1}
+                          onClick={() => {
+                            setChartOrder((prev) => {
+                              const copy = prev.slice();
+                              [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                              return copy;
+                            });
+                          }}
+                          aria-label="Move down"
+                        >
+                          <ArrowDown className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {topWarning && (
+                <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  {topWarning}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Main Content */}
+          <div className="mx-auto grid max-w-6xl gap-4 px-4 pb-10 lg:grid-cols-10">
+            <div className="lg:col-span-7">
+              <div className="grid gap-4">
+                {chartOrder
+                  .filter((id) => chartEnabled[id])
+                  .map((id) => {
+                    const spec = chartSpecsById.get(id);
+                    return (
+                      <ChartCard
+                        key={id}
+                        lang={lang}
+                        spec={spec}
+                        rows={rows}
+                        headers={headers}
+                        expanded={!!expandedByChart[id]}
+                        onToggleExpanded={() =>
+                          setExpandedByChart((p) => ({ ...p, [id]: !p[id] }))
+                        }
+                        logEnabled={!!logByChart[id]}
+                        onToggleLog={() => setLogByChart((p) => ({ ...p, [id]: !p[id] }))}
+                        selectedObjectives={selectedObjectivesByChart[id]}
+                        onChangeObjectives={(next) =>
+                          setSelectedObjectivesByChart((p) => ({ ...p, [id]: next }))
+                        }
+                      />
+                    );
+                  })}
+              </div>
+            </div>
+
+            <div className="lg:col-span-3">
+              <div className="rounded-lg border bg-white p-4">
+                <div className="mb-3 text-sm font-semibold">{L.snsTitle}</div>
+                <div className="grid gap-2">
+                  <input
+                    className="rounded-md border px-3 py-2 text-sm"
+                    placeholder={L.snsKeyword}
+                  />
+                  <input
+                    className="rounded-md border px-3 py-2 text-sm"
+                    placeholder={L.snsPeriod}
+                  />
+                  <button className="rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800">
+                    {L.snsButton}
+                  </button>
+                  <div className="rounded-md border bg-slate-50 p-3 text-xs text-slate-600">
+                    {L.snsLoading}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* =========================================================
+       Mount
+       ========================================================= */
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>
+    );
+  </script>
 </body>
 </html>
